@@ -1,0 +1,166 @@
+import { useState, useMemo, useCallback } from "react";
+import { calendarData, type DayEntry, type ContentType } from "@/data/calendarData";
+import DayCard from "@/components/DayCard";
+import ProgressBar from "@/components/ProgressBar";
+import WeekFilter from "@/components/WeekFilter";
+import { BookOpen, Flame } from "lucide-react";
+import ExportPDF from "@/components/ExportPDF";
+
+const STORAGE_KEY = "ycs-calendar";
+
+function loadState(): DayEntry[] {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved) as { completed: Record<number, boolean>; notes: Record<number, string> };
+      return calendarData.map((d) => ({
+        ...d,
+        completed: parsed.completed?.[d.day] ?? false,
+        notes: parsed.notes?.[d.day] ?? "",
+      }));
+    }
+  } catch {}
+  return calendarData.map((d) => ({ ...d }));
+}
+
+function saveState(entries: DayEntry[]) {
+  const state = {
+    completed: Object.fromEntries(entries.map((e) => [e.day, e.completed])),
+    notes: Object.fromEntries(entries.map((e) => [e.day, e.notes])),
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+const Index = () => {
+  const [entries, setEntries] = useState<DayEntry[]>(loadState);
+  const [activeFilter, setActiveFilter] = useState<ContentType | "All">("All");
+  const [activeWeek, setActiveWeek] = useState<number | "All">("All");
+
+  const toggleComplete = useCallback((day: number) => {
+    setEntries((prev) => {
+      const next = prev.map((e) => (e.day === day ? { ...e, completed: !e.completed } : e));
+      saveState(next);
+      return next;
+    });
+  }, []);
+
+  const updateNotes = useCallback((day: number, notes: string) => {
+    setEntries((prev) => {
+      const next = prev.map((e) => (e.day === day ? { ...e, notes } : e));
+      saveState(next);
+      return next;
+    });
+  }, []);
+
+  const filtered = useMemo(() => {
+    return entries.filter((e) => {
+      if (activeFilter !== "All" && e.contentType !== activeFilter) return false;
+      if (activeWeek !== "All" && e.week !== activeWeek) return false;
+      return true;
+    });
+  }, [entries, activeFilter, activeWeek]);
+
+  const completedCount = entries.filter((e) => e.completed).length;
+
+  // Current streak
+  const streak = useMemo(() => {
+    let s = 0;
+    for (const e of entries) {
+      if (e.completed) s++;
+      else break;
+    }
+    return s;
+  }, [entries]);
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Hero */}
+      <header className="relative overflow-hidden py-16 px-6 md:py-24" style={{ background: "var(--hero-gradient)" }}>
+        <div className="max-w-4xl mx-auto text-center relative z-10">
+          <div className="flex items-center justify-center gap-2 mb-4">
+            <BookOpen className="w-5 h-5 text-primary" />
+            <span className="pill-tag text-xs border-primary/30 text-primary">
+              30-Day Content Calendar
+            </span>
+          </div>
+          <h1 className="hero-title text-foreground">
+            YOUR{" "}
+            <span className="text-gradient">CONTENT</span>
+            <br />
+            DOESN'T HAVE TO SUCK
+          </h1>
+          <p className="mt-6 text-muted-foreground max-w-xl mx-auto leading-relaxed">
+            Your companion notebook for <span className="text-foreground font-medium">"Your Content Sucks" Vol. 1</span> by Maria Frias. 
+            30 days of guided prompts, tips from the book, and space to plan your content strategy.
+          </p>
+
+          {/* Stats */}
+          <div className="flex items-center justify-center gap-8 mt-10">
+            <div className="text-center">
+              <p className="font-display text-3xl font-bold text-foreground">{completedCount}</p>
+              <p className="text-xs text-muted-foreground uppercase tracking-wider">Days Done</p>
+            </div>
+            <div className="w-px h-10 bg-border" />
+            <div className="text-center">
+              <div className="flex items-center gap-1 justify-center">
+                <Flame className="w-5 h-5 text-accent-warm" />
+                <p className="font-display text-3xl font-bold text-foreground">{streak}</p>
+              </div>
+              <p className="text-xs text-muted-foreground uppercase tracking-wider">Day Streak</p>
+            </div>
+            <div className="w-px h-10 bg-border" />
+            <div className="text-center">
+              <p className="font-display text-3xl font-bold text-foreground">30</p>
+              <p className="text-xs text-muted-foreground uppercase tracking-wider">Total Days</p>
+            </div>
+          </div>
+
+          <div className="mt-8 no-print">
+            <ExportPDF />
+          </div>
+        </div>
+
+        {/* Background decorative elements */}
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-primary/5 rounded-full blur-3xl pointer-events-none" />
+      </header>
+
+      {/* Main Content */}
+      <main className="max-w-4xl mx-auto px-6 py-10 space-y-8">
+        <div className="no-print">
+          <ProgressBar completed={completedCount} total={30} />
+        </div>
+        
+        <div className="no-print">
+          <WeekFilter
+            activeFilter={activeFilter}
+            onFilterChange={setActiveFilter}
+            activeWeek={activeWeek}
+            onWeekChange={setActiveWeek}
+          />
+        </div>
+
+        <div className="space-y-4">
+          {filtered.map((entry) => (
+            <DayCard
+              key={entry.day}
+              entry={entry}
+              onToggleComplete={toggleComplete}
+              onUpdateNotes={updateNotes}
+            />
+          ))}
+        </div>
+
+        {/* Footer quote */}
+        <footer className="text-center py-16 border-t border-border">
+          <p className="font-display text-2xl font-bold text-foreground uppercase">
+            "Create the candle,<br />not the firecracker."
+          </p>
+          <p className="text-sm text-muted-foreground mt-3">— Your Content Sucks, Vol. 1</p>
+          <p className="text-xs text-muted-foreground mt-6">By Maria Frias • aka Maria Maria</p>
+        </footer>
+      </main>
+    </div>
+  );
+};
+
+export default Index;
